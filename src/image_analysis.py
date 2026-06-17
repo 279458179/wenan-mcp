@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import base64
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import Any
 
 from PIL import Image, ImageStat
 
@@ -15,6 +16,9 @@ class ImageInsight:
     brightness: str
     dominant_tone: str
     description: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
 
 
 def inspect_image(path: str) -> ImageInsight:

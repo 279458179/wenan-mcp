@@ -31,7 +31,7 @@ def chat_completion(config: AppConfig, messages: list[dict[str, Any]], temperatu
         response.raise_for_status()
         payload = response.json()
         return payload["choices"][0]["message"]["content"].strip()
-    except Exception as exc:  # noqa: BLE001 - visible diagnostics help users fix their provider config.
+    except Exception as exc:  # noqa: BLE001 - visible diagnostics help users fix provider config.
         raise LLMError(f"大模型调用失败：{exc}") from exc
 
 

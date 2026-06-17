@@ -4,7 +4,7 @@ import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from .config import AppConfig, config_path, load_config, save_config
+from .config import config_path, load_config, save_config
 from .copywriter import generate_copy
 from .hotlists import HotItem, fetch_hotlist
 from .image_analysis import inspect_image
@@ -47,7 +47,7 @@ class MediaCopyAssistant(tk.Tk):
         panes.add(right, weight=2)
 
         self.hot_tree = ttk.Treeview(left, columns=("rank", "title", "heat", "source"), show="headings", height=16)
-        for col, text, width in (("rank", "排名", 50), ("title", "热点", 260), ("heat", "热度", 90), ("source", "来源", 70)):
+        for col, text, width in (("rank", "排名", 50), ("title", "热点", 260), ("heat", "热度", 90), ("source", "来源", 90)):
             self.hot_tree.heading(col, text=text)
             self.hot_tree.column(col, width=width, anchor=tk.W)
         self.hot_tree.pack(fill=tk.BOTH, expand=True)
@@ -84,8 +84,7 @@ class MediaCopyAssistant(tk.Tk):
             ("llm_api_key", "API Key（可选，不填也能生成模板草稿）"),
             ("llm_model", "模型名（可选）"),
         ]
-        row = 1
-        row = self._add_config_group(config_tab, row, "大模型配置", fields)
+        row = self._add_config_group(config_tab, 1, "大模型配置", fields)
         ttk.Label(
             config_tab,
             text="热点榜单默认自动获取；接口不可用时会自动切换到内置选题，不需要你准备 TikHub 或其他接口。",

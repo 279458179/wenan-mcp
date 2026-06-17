@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Any
 
 import requests
@@ -15,6 +15,9 @@ class HotItem:
     heat: str = ""
     url: str = ""
     source: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
 
 
 class HotListError(RuntimeError):
@@ -67,12 +70,12 @@ def _fetch_json_hotlist(source: str, url: str, headers: dict[str, str], limit: i
         response = requests.get(url.strip(), headers=headers, timeout=15)
         response.raise_for_status()
         payload = response.json()
-    except Exception as exc:  # noqa: BLE001 - show the concrete network/parser reason in UI.
+    except Exception as exc:  # noqa: BLE001 - show the concrete network/parser reason to callers.
         raise HotListError(f"{source}热点获取失败：{exc}") from exc
 
     records = _find_records(payload)
     items: list[HotItem] = []
-    for index, record in enumerate(records, start=1):
+    for record in records:
         title = _pick_text(record, ("title", "word", "sentence", "name", "keyword", "desc", "hot_word"))
         if not title:
             continue
