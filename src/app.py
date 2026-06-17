@@ -22,6 +22,7 @@ class MediaCopyAssistant(tk.Tk):
         self.platform = tk.StringVar(value="xiaohongshu")
         self.status = tk.StringVar(value=f"配置文件：{config_path()}")
         self.hot_items: dict[str, list[HotItem]] = {"douyin": [], "xiaohongshu": []}
+        self.selected_hot_items: list[HotItem] = []
         self._build_ui()
 
     def _build_ui(self) -> None:
@@ -54,7 +55,7 @@ class MediaCopyAssistant(tk.Tk):
         ttk.Label(left, text="补充说明").pack(anchor=tk.W, pady=(12, 4))
         self.brief_text = tk.Text(left, height=8, wrap=tk.WORD)
         self.brief_text.pack(fill=tk.X)
-        ttk.Button(left, text="根据图片和热点生成文案", command=self.generate).pack(fill=tk.X, pady=10)
+        ttk.Button(left, text="生成可直接发布的成品文案", command=self.generate).pack(fill=tk.X, pady=10)
 
         notebook = ttk.Notebook(right)
         notebook.pack(fill=tk.BOTH, expand=True)
@@ -63,6 +64,10 @@ class MediaCopyAssistant(tk.Tk):
         config_tab = ttk.Frame(notebook, padding=8)
         notebook.add(output_tab, text="生成结果")
         notebook.add(config_tab, text="可选配置")
+
+        output_tools = ttk.Frame(output_tab)
+        output_tools.pack(fill=tk.X, pady=(0, 6))
+        ttk.Button(output_tools, text="复制成品文案", command=self.copy_result).pack(side=tk.RIGHT)
 
         self.output = tk.Text(output_tab, wrap=tk.WORD, font=("Microsoft YaHei UI", 10))
         self.output.pack(fill=tk.BOTH, expand=True)
@@ -155,6 +160,7 @@ class MediaCopyAssistant(tk.Tk):
         if not self.image_path.get().strip():
             messagebox.showinfo("需要图片", "请先选择一张图片")
             return
+        self.selected_hot_items = self._selected_hot_items()
         self.save_settings()
         self._run_background(self._generate_worker)
 
@@ -167,7 +173,7 @@ class MediaCopyAssistant(tk.Tk):
                 vision_text = vision_description(self.config_data, self.image_path.get())
             except LLMError as exc:
                 vision_text = f"视觉模型未启用：{exc}"
-            items = self.hot_items.get(platform) or []
+            items = self.selected_hot_items or self.hot_items.get(platform) or []
             if not items:
                 try:
                     items = fetch_hotlist(platform, self.config_data, limit=10)
@@ -176,7 +182,7 @@ class MediaCopyAssistant(tk.Tk):
             brief = self.brief_text.get("1.0", tk.END).strip()
             result = generate_copy(self.config_data, platform, insight, vision_text, items, brief)
             self.after(0, lambda: self._set_output(result))
-            self._set_status("文案生成完成")
+            self._set_status("成品文案生成完成，可以直接复制使用")
         except Exception as exc:  # noqa: BLE001
             self._set_status(str(exc))
             self.after(0, lambda: messagebox.showerror("生成失败", str(exc)))
@@ -184,6 +190,22 @@ class MediaCopyAssistant(tk.Tk):
     def _set_output(self, text: str) -> None:
         self.output.delete("1.0", tk.END)
         self.output.insert(tk.END, text)
+
+    def _selected_hot_items(self) -> list[HotItem]:
+        items: list[HotItem] = []
+        for iid in self.hot_tree.selection():
+            rank, title, heat, source = self.hot_tree.item(iid, "values")
+            items.append(HotItem(rank=int(rank), title=str(title), heat=str(heat), source=str(source)))
+        return items
+
+    def copy_result(self) -> None:
+        text = self.output.get("1.0", tk.END).strip()
+        if not text:
+            messagebox.showinfo("没有内容", "请先生成文案")
+            return
+        self.clipboard_clear()
+        self.clipboard_append(text)
+        self.status.set("成品文案已复制，可以直接粘贴使用")
 
     def _set_status(self, text: str) -> None:
         self.after(0, lambda: self.status.set(text))
