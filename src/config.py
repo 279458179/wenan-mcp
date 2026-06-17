@@ -16,7 +16,7 @@ class AppConfig:
     llm_model: str = "gpt-4o-mini"
     llm_timeout: int = 60
     douyin_hot_url: str = "https://v2.xxapi.cn/api/douyinhot"
-    xhs_hot_url: str = "https://api-hot.imsyy.top/xiaohongshu"
+    xhs_hot_url: str = ""
     tikhub_api_key: str = ""
 
 

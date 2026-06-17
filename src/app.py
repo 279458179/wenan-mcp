@@ -62,30 +62,58 @@ class MediaCopyAssistant(tk.Tk):
         output_tab = ttk.Frame(notebook)
         config_tab = ttk.Frame(notebook, padding=8)
         notebook.add(output_tab, text="生成结果")
-        notebook.add(config_tab, text="配置")
+        notebook.add(config_tab, text="可选配置")
 
         self.output = tk.Text(output_tab, wrap=tk.WORD, font=("Microsoft YaHei UI", 10))
         self.output.pack(fill=tk.BOTH, expand=True)
 
+        ttk.Label(
+            config_tab,
+            text="这些都不是必填项。不填也可以用：程序会用内置热点选题和本地图片分析生成草稿。",
+            foreground="#555555",
+        ).grid(row=0, column=0, columnspan=2, sticky=tk.W, pady=(0, 12))
+
         self.entries: dict[str, tk.StringVar] = {}
         fields = [
-            ("llm_base_url", "大模型 Base URL"),
-            ("llm_api_key", "API Key"),
-            ("llm_model", "模型名"),
-            ("douyin_hot_url", "抖音热点接口"),
-            ("xhs_hot_url", "小红书热点接口"),
-            ("tikhub_api_key", "TikHub Key（可选，用于小红书热榜）"),
+            ("llm_base_url", "大模型 Base URL（可选）"),
+            ("llm_api_key", "API Key（可选，不填也能生成模板草稿）"),
+            ("llm_model", "模型名（可选）"),
         ]
-        for row, (name, label) in enumerate(fields):
-            ttk.Label(config_tab, text=label).grid(row=row, column=0, sticky=tk.W, pady=5)
+        row = 1
+        row = self._add_config_group(config_tab, row, "大模型配置", fields)
+        ttk.Label(
+            config_tab,
+            text="热点榜单默认自动获取；接口不可用时会自动切换到内置选题，不需要你准备 TikHub 或其他接口。",
+            foreground="#555555",
+        ).grid(row=row + 1, column=0, columnspan=2, sticky=tk.W, pady=(8, 4))
+        config_tab.columnconfigure(1, weight=1)
+        ttk.Button(config_tab, text="保存可选配置", command=self.save_settings).grid(row=row + 2, column=1, sticky=tk.E, pady=8)
+
+        ttk.Label(root, textvariable=self.status).pack(fill=tk.X)
+
+    def _add_config_group(
+        self,
+        parent: ttk.Frame,
+        start_row: int,
+        title: str,
+        fields: list[tuple[str, str]],
+    ) -> int:
+        ttk.Label(parent, text=title, font=("Microsoft YaHei UI", 10, "bold")).grid(
+            row=start_row,
+            column=0,
+            columnspan=2,
+            sticky=tk.W,
+            pady=(4, 4),
+        )
+        row = start_row + 1
+        for name, label in fields:
+            ttk.Label(parent, text=label).grid(row=row, column=0, sticky=tk.W, pady=5)
             value = tk.StringVar(value=str(getattr(self.config_data, name)))
             self.entries[name] = value
             show = "*" if name.endswith("api_key") else ""
-            ttk.Entry(config_tab, textvariable=value, show=show).grid(row=row, column=1, sticky=tk.EW, pady=5, padx=8)
-        config_tab.columnconfigure(1, weight=1)
-        ttk.Button(config_tab, text="保存配置", command=self.save_settings).grid(row=len(fields), column=1, sticky=tk.E, pady=8)
-
-        ttk.Label(root, textvariable=self.status).pack(fill=tk.X)
+            ttk.Entry(parent, textvariable=value, show=show).grid(row=row, column=1, sticky=tk.EW, pady=5, padx=8)
+            row += 1
+        return row
 
     def choose_image(self) -> None:
         path = filedialog.askopenfilename(
@@ -112,7 +140,8 @@ class MediaCopyAssistant(tk.Tk):
             items = fetch_hotlist(platform, self.config_data)
             self.hot_items[platform] = items
             self.after(0, lambda: self._render_hot_items(items))
-            self._set_status(f"已获取 {len(items)} 条热点")
+            source = items[0].source if items else "热点"
+            self._set_status(f"已准备 {len(items)} 条选题，来源：{source}")
         except Exception as exc:  # noqa: BLE001
             self._set_status(str(exc))
             self.after(0, lambda: messagebox.showwarning("热点获取失败", str(exc)))

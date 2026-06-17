@@ -1,14 +1,19 @@
 # 自媒体文案助手
 
-本项目是一个 Windows 本地桌面应用，用来辅助小红书、抖音内容创作：
+一个 Windows 本地桌面应用，用来辅助小红书、抖音内容创作。
 
-- 检索小红书、抖音热点榜单
-- 根据本地图片生成基础识别信息
-- 调用用户自配的大模型生成标题、文案、话题标签和发布建议
-- 未配置大模型时，仍可输出本地模板草稿
+普通使用不需要准备热点接口、TikHub Key 或大模型 Key。打开程序后选择图片，点击“刷新热点”或“根据图片和热点生成文案”即可。没有外部接口时，程序会自动使用内置选题和本地图片分析生成草稿。
+
+## 功能
+
+- 小红书、抖音选题/热点辅助
+- 本地图片尺寸、明暗、色调、画幅分析
+- 可选调用用户自己的 OpenAI-compatible 大模型
+- 未配置大模型时自动生成本地模板草稿
+- 第三方热点接口不可用时自动降级到内置选题
 - 支持打包为 `.exe`，本地双击运行
 
-## 运行
+## 直接运行
 
 ```powershell
 python -m pip install -r requirements.txt
@@ -24,30 +29,33 @@ python main.py
 生成文件：
 
 ```text
-dist\MediaCopyAssistant\MediaCopyAssistant.exe
+dist\MediaCopyAssistantNoApi\MediaCopyAssistantNoApi.exe
 ```
 
-## 大模型配置
+## 配置说明
 
-打开程序后进入“配置”页，填写：
+程序里的“可选配置”只用于增强效果，不是必填项。
 
-- `Base URL`：兼容 OpenAI Chat Completions 的接口地址，例如 `https://api.openai.com/v1`
-- `API Key`：用户自己的模型服务密钥
-- `模型名`：例如 `gpt-4o-mini`，也可以填其他兼容视觉输入的模型
+- 不填 `API Key`：仍然可以生成本地模板草稿
+- 填写 `API Key`：会调用你自己的大模型生成更完整的图片理解和文案
+- 热点接口：默认自动获取；接口不可用时自动切换到内置选题
+- TikHub Key：代码里预留了支持，但普通用户不需要填写
 
-图片识别会优先使用视觉模型。如果模型不支持图片输入，程序会回退到本地图片尺寸、明暗、色调分析，并继续生成模板草稿。
-
-## 热点接口
-
-默认抖音热点接口使用 `https://v2.xxapi.cn/api/douyinhot`。
-
-小红书公开热榜数据源不稳定，默认预留 `https://api-hot.imsyy.top/xiaohongshu`，也可以配置 TikHub Key。填写 `TikHub Key` 后，程序会调用：
+配置文件位置：
 
 ```text
-https://api.tikhub.io/api/v1/xiaohongshu/web_v2/fetch_hot_list
+%APPDATA%\MediaCopyAssistant\config.json
 ```
 
-如果第三方接口变更或不可用，可在配置页替换为新的 JSON 接口。程序会尝试从 `data/result/items/list` 等常见字段中自动识别榜单。
+如需高级自定义，可在配置文件里修改：
+
+```json
+{
+  "douyin_hot_url": "https://v2.xxapi.cn/api/douyinhot",
+  "xhs_hot_url": "",
+  "tikhub_api_key": ""
+}
+```
 
 ## 项目结构
 
@@ -55,13 +63,15 @@ https://api.tikhub.io/api/v1/xiaohongshu/web_v2/fetch_hot_list
 main.py                 程序入口
 src/app.py              Tkinter 桌面界面
 src/config.py           本地配置读写
-src/hotlists.py         热点榜单抓取与归一化
+src/hotlists.py         热点抓取、接口失败降级、内置选题
 src/image_analysis.py   图片基础识别
 src/llm_client.py       OpenAI-compatible 大模型调用
 src/copywriter.py       文案生成逻辑
 build_exe.ps1           Windows EXE 打包脚本
 ```
 
-## 合规说明
+## 说明
 
-本工具只做内容辅助和公开/用户配置接口的数据读取，不自动发布内容。热点和文案结果应由用户人工确认后再使用，避免虚假承诺、夸大宣传或搬运他人内容。
+小红书公开热榜接口并不稳定，常见方案是浏览器 Cookie 或第三方数据服务。本工具默认不强制用户准备这些服务，优先保证本地可用。
+
+本工具只做内容辅助，不自动发布内容。生成结果应由用户人工确认后再使用，避免虚假承诺、夸大宣传或搬运他人内容。
