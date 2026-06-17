@@ -1,0 +1,168 @@
+from __future__ import annotations
+
+import threading
+import tkinter as tk
+from tkinter import filedialog, messagebox, ttk
+
+from .config import AppConfig, config_path, load_config, save_config
+from .copywriter import generate_copy
+from .hotlists import HotItem, fetch_hotlist
+from .image_analysis import inspect_image
+from .llm_client import LLMError, vision_description
+
+
+class MediaCopyAssistant(tk.Tk):
+    def __init__(self) -> None:
+        super().__init__()
+        self.title("自媒体文案助手")
+        self.geometry("1100x760")
+        self.minsize(960, 660)
+        self.config_data = load_config()
+        self.image_path = tk.StringVar()
+        self.platform = tk.StringVar(value="xiaohongshu")
+        self.status = tk.StringVar(value=f"配置文件：{config_path()}")
+        self.hot_items: dict[str, list[HotItem]] = {"douyin": [], "xiaohongshu": []}
+        self._build_ui()
+
+    def _build_ui(self) -> None:
+        root = ttk.Frame(self, padding=12)
+        root.pack(fill=tk.BOTH, expand=True)
+
+        top = ttk.Frame(root)
+        top.pack(fill=tk.X)
+        ttk.Label(top, text="平台").pack(side=tk.LEFT)
+        ttk.Radiobutton(top, text="小红书", variable=self.platform, value="xiaohongshu").pack(side=tk.LEFT, padx=8)
+        ttk.Radiobutton(top, text="抖音", variable=self.platform, value="douyin").pack(side=tk.LEFT)
+        ttk.Button(top, text="刷新热点", command=self.refresh_hotlists).pack(side=tk.LEFT, padx=12)
+        ttk.Button(top, text="选择图片", command=self.choose_image).pack(side=tk.LEFT)
+        ttk.Entry(top, textvariable=self.image_path).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=8)
+
+        panes = ttk.PanedWindow(root, orient=tk.HORIZONTAL)
+        panes.pack(fill=tk.BOTH, expand=True, pady=10)
+
+        left = ttk.Frame(panes, padding=(0, 0, 8, 0))
+        right = ttk.Frame(panes)
+        panes.add(left, weight=1)
+        panes.add(right, weight=2)
+
+        self.hot_tree = ttk.Treeview(left, columns=("rank", "title", "heat", "source"), show="headings", height=16)
+        for col, text, width in (("rank", "排名", 50), ("title", "热点", 260), ("heat", "热度", 90), ("source", "来源", 70)):
+            self.hot_tree.heading(col, text=text)
+            self.hot_tree.column(col, width=width, anchor=tk.W)
+        self.hot_tree.pack(fill=tk.BOTH, expand=True)
+
+        ttk.Label(left, text="补充说明").pack(anchor=tk.W, pady=(12, 4))
+        self.brief_text = tk.Text(left, height=8, wrap=tk.WORD)
+        self.brief_text.pack(fill=tk.X)
+        ttk.Button(left, text="根据图片和热点生成文案", command=self.generate).pack(fill=tk.X, pady=10)
+
+        notebook = ttk.Notebook(right)
+        notebook.pack(fill=tk.BOTH, expand=True)
+
+        output_tab = ttk.Frame(notebook)
+        config_tab = ttk.Frame(notebook, padding=8)
+        notebook.add(output_tab, text="生成结果")
+        notebook.add(config_tab, text="配置")
+
+        self.output = tk.Text(output_tab, wrap=tk.WORD, font=("Microsoft YaHei UI", 10))
+        self.output.pack(fill=tk.BOTH, expand=True)
+
+        self.entries: dict[str, tk.StringVar] = {}
+        fields = [
+            ("llm_base_url", "大模型 Base URL"),
+            ("llm_api_key", "API Key"),
+            ("llm_model", "模型名"),
+            ("douyin_hot_url", "抖音热点接口"),
+            ("xhs_hot_url", "小红书热点接口"),
+            ("tikhub_api_key", "TikHub Key（可选，用于小红书热榜）"),
+        ]
+        for row, (name, label) in enumerate(fields):
+            ttk.Label(config_tab, text=label).grid(row=row, column=0, sticky=tk.W, pady=5)
+            value = tk.StringVar(value=str(getattr(self.config_data, name)))
+            self.entries[name] = value
+            show = "*" if name.endswith("api_key") else ""
+            ttk.Entry(config_tab, textvariable=value, show=show).grid(row=row, column=1, sticky=tk.EW, pady=5, padx=8)
+        config_tab.columnconfigure(1, weight=1)
+        ttk.Button(config_tab, text="保存配置", command=self.save_settings).grid(row=len(fields), column=1, sticky=tk.E, pady=8)
+
+        ttk.Label(root, textvariable=self.status).pack(fill=tk.X)
+
+    def choose_image(self) -> None:
+        path = filedialog.askopenfilename(
+            title="选择图片",
+            filetypes=[("图片文件", "*.png;*.jpg;*.jpeg;*.webp;*.bmp"), ("所有文件", "*.*")],
+        )
+        if path:
+            self.image_path.set(path)
+
+    def save_settings(self) -> None:
+        for name, value in self.entries.items():
+            setattr(self.config_data, name, value.get().strip())
+        save_config(self.config_data)
+        self.status.set(f"配置已保存：{config_path()}")
+
+    def refresh_hotlists(self) -> None:
+        self.save_settings()
+        self._run_background(self._refresh_worker)
+
+    def _refresh_worker(self) -> None:
+        platform = self.platform.get()
+        self._set_status("正在获取热点榜单...")
+        try:
+            items = fetch_hotlist(platform, self.config_data)
+            self.hot_items[platform] = items
+            self.after(0, lambda: self._render_hot_items(items))
+            self._set_status(f"已获取 {len(items)} 条热点")
+        except Exception as exc:  # noqa: BLE001
+            self._set_status(str(exc))
+            self.after(0, lambda: messagebox.showwarning("热点获取失败", str(exc)))
+
+    def _render_hot_items(self, items: list[HotItem]) -> None:
+        self.hot_tree.delete(*self.hot_tree.get_children())
+        for item in items:
+            self.hot_tree.insert("", tk.END, values=(item.rank, item.title, item.heat, item.source))
+
+    def generate(self) -> None:
+        if not self.image_path.get().strip():
+            messagebox.showinfo("需要图片", "请先选择一张图片")
+            return
+        self.save_settings()
+        self._run_background(self._generate_worker)
+
+    def _generate_worker(self) -> None:
+        platform = self.platform.get()
+        self._set_status("正在识别图片并生成文案...")
+        try:
+            insight = inspect_image(self.image_path.get())
+            try:
+                vision_text = vision_description(self.config_data, self.image_path.get())
+            except LLMError as exc:
+                vision_text = f"视觉模型未启用：{exc}"
+            items = self.hot_items.get(platform) or []
+            if not items:
+                try:
+                    items = fetch_hotlist(platform, self.config_data, limit=10)
+                except Exception:
+                    items = []
+            brief = self.brief_text.get("1.0", tk.END).strip()
+            result = generate_copy(self.config_data, platform, insight, vision_text, items, brief)
+            self.after(0, lambda: self._set_output(result))
+            self._set_status("文案生成完成")
+        except Exception as exc:  # noqa: BLE001
+            self._set_status(str(exc))
+            self.after(0, lambda: messagebox.showerror("生成失败", str(exc)))
+
+    def _set_output(self, text: str) -> None:
+        self.output.delete("1.0", tk.END)
+        self.output.insert(tk.END, text)
+
+    def _set_status(self, text: str) -> None:
+        self.after(0, lambda: self.status.set(text))
+
+    def _run_background(self, target) -> None:
+        threading.Thread(target=target, daemon=True).start()
+
+
+def main() -> None:
+    app = MediaCopyAssistant()
+    app.mainloop()

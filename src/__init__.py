@@ -1,0 +1,1 @@
+"""Media copy assistant package."""
